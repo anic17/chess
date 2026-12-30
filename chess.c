@@ -410,6 +410,13 @@ int main(int argc, char *argv[])
         {
             chessboard.board[dest.num][dest.letter] = piece;
             chessboard.board[orig.num][orig.letter] = ' ';
+            piece_t piece;
+            get_piece((pos_t) {dest.letter, dest.num}, &piece);
+            if(piece.type == PAWN)
+            {
+                if((piece.isWhite && dest.num == 7) || (!piece.isWhite && dest.num == 0))
+                    chessboard.board[dest.num][dest.letter] = piece.isWhite ? 'Q' : 'q'; // promotion
+            }
         }
         else
         {
