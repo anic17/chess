@@ -1,7 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <windows.h>
 #include <ctype.h>
 #include <stdbool.h>
 
@@ -48,16 +47,6 @@ chessboard_t chessboard;
 
 char *chess_pieces_white[] = {"♙", "♘", "♗", "♖", "♕", "♔"};
 char *chess_pieces_black[] = {"♟︎", "♞", "♝", "♜", "♛", "♚"};
-
-void gotoxy(int cursorx, int cursory)
-{
-    HANDLE hConsoleHandle;
-    hConsoleHandle = GetStdHandle(STD_OUTPUT_HANDLE);
-
-    COORD dwPos = {cursorx, cursory};
-
-    SetConsoleCursorPosition(hConsoleHandle, dwPos);
-}
 
 int display_piece(char c)
 {
