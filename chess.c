@@ -2,7 +2,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
-#include <stdbool.h>
+
+#ifndef __bool_true_false_are_defined
+typedef int bool;
+#define true 1
+#define false 0
+#endif
 
 enum PieceType
 {
@@ -66,17 +71,10 @@ int display_piece(char c)
     if (low_c == 'k')
         idx = 5;
     if (idx == -1)
-    {
-        putchar(c);
-        putchar(c);
-    }
+        printf("  "); // two spaces, each cell is 1x2 since Unicode chars for chess pieces occupy more than one cell
     else
-    {
-        if (tolower(c) == c)
-            printf("%s ", chess_pieces_black[idx]);
-        else
-            printf("%s ", chess_pieces_white[idx]);
-    }
+        printf("%s ", (tolower(c) == c) ? chess_pieces_black[idx] : chess_pieces_white[idx]);
+
     return c;
 }
 
@@ -151,13 +149,11 @@ void decode_pos(char *pos_buf, pos_t *orig, pos_t *dest, bool *valid_move)
         return;
     }
 
-    for (int i = 0; i < len_buf; i++)
+    for (size_t i = 0; i < len_buf; i++)
         pos_buf[i] = tolower(pos_buf[i]);
 
     *valid_move = true;
 
-    const char pawn_charset[] = "abcdefgh";
-    const char num_pawn_charset[] = "12345678";
     if (pos_buf[0] >= 'a' && pos_buf[0] <= 'h')
         orig->letter = pos_buf[0] - 'a';
     else
@@ -228,7 +224,7 @@ bool legal(pos_t orig, pos_t dest)
     piece_t orig_piece, dest_piece;
     get_piece(orig, &orig_piece);
     get_piece(dest, &dest_piece);
-    if (orig_piece.isWhite == dest_piece.isWhite && dest_piece.type != EMPTY)
+    if (dest_piece.type != EMPTY && orig_piece.isWhite == dest_piece.isWhite)
         return false; // cannot overlap oneself pieces
 
     if (pos_equal(orig, dest)) // must move a piece per turn
@@ -240,6 +236,7 @@ bool legal(pos_t orig, pos_t dest)
     int dist_y = abs(delta_y);
     int sign_x = (delta_x < 0) ? -1 : 1;
     int sign_y = (delta_y < 0) ? -1 : 1;
+    int dist_total = (dist_x > 0) ? dist_x : dist_y;
 
     switch (orig_piece.type)
     {
@@ -254,14 +251,14 @@ bool legal(pos_t orig, pos_t dest)
             if (delta_x != 0)
                 return false;
 
-            // TODO: MISSING PROMOTION
+            // TODO: Automatic promotion to queen implemented in main, probably should change
 
             if (dist_y == 2) // double pawn move, initial
                 return (orig_piece.isWhite && orig.num == 1) || (!orig_piece.isWhite && orig.num == 6);
 
             return (dist_y == 1); // single pawn move
         }
-        return (delta_y == 1 && dist_x == 1 && orig_piece.isWhite) || (delta_y == -1 && dist_x == 1 && !orig_piece.isWhite);
+        return (delta_y == 1 && dist_x == 1 && orig_piece.isWhite) || (delta_y == -1 && dist_x == 1 && !orig_piece.isWhite); // diagonal capture
 
     case BISHOP:
         if (dist_x != dist_y || dist_x == 0 || dist_y == 0) // must be diagonal
@@ -272,9 +269,7 @@ bool legal(pos_t orig, pos_t dest)
             pos_t pos_bishop = {orig.letter + i * sign_x, orig.num + i * sign_y};
             piece_t piece_bishop;
             get_piece(pos_bishop, &piece_bishop);
-            if (piece_bishop.type != EMPTY && piece_bishop.isWhite == orig_piece.isWhite) // own piece overlapping the diagonal
-                return false;
-            if (piece_bishop.type != EMPTY && piece_bishop.isWhite != orig_piece.isWhite && !pos_equal(pos_bishop, dest))
+            if (piece_bishop.type != EMPTY && !pos_equal(pos_bishop, dest)) // piece overlapping the diagonal
                 return false;
         }
         return true;
@@ -283,8 +278,7 @@ bool legal(pos_t orig, pos_t dest)
         if (dist_x > 0 && dist_y > 0)
             return false; // can only move one axis
 
-        int dist_total = (dist_x > 0) ? dist_x : dist_y;
-        for (int i = 1; i < dist_total; i++)
+        for (int i = 1; i <= dist_total; i++)
         {
             pos_t pos_rook = {orig.letter, orig.num};
             if (dist_x > 0)
@@ -294,65 +288,41 @@ bool legal(pos_t orig, pos_t dest)
             piece_t piece_rook;
             get_piece(pos_rook, &piece_rook);
 
-            if (piece_rook.type != EMPTY && piece_rook.isWhite == orig_piece.isWhite) // own piece overlapping the diagonal
-                return false;
-            if (piece_rook.type != EMPTY && piece_rook.isWhite != orig_piece.isWhite && !pos_equal(pos_rook, dest))
+            if (piece_rook.type != EMPTY && !pos_equal(pos_rook, dest))
                 return false;
         }
         return true;
-    case QUEEN:
 
-        if ((dist_x == 0 && dist_y == 0)) // must move
-            return false;
-        if (dist_x != dist_y && dist_x > 0 && dist_y > 0) // non diagonal
-            return false;
+    case QUEEN:; // TCC compatibility quirk, do not remove
+        bool asBishop = false, asRook = false;
 
-        bool asRook = false;
-        bool asBishop = false;
-        if (dist_x > 0 && dist_y > 0)
+        if (dist_x > 0 && dist_y > 0 && dist_x == dist_y)
             asBishop = true;
         if ((dist_x == 0 && dist_y > 0) || (dist_x > 0 && dist_y == 0))
             asRook = true;
 
-        if (asRook && asBishop || (!asRook && !asBishop))
+        if ((asRook && asBishop) || (!asRook && !asBishop))
             return false;
 
-        if (asBishop)
+        for (int i = 1; i <= dist_total; i++)
         {
-            for (int i = 1; i <= dist_x; i++)
+            pos_t pos_queen =  {orig.letter + i * sign_x, orig.num + i * sign_y};
+            if (asRook)
             {
-                pos_t pos_bishop = {orig.letter + i * sign_x, orig.num + i * sign_y};
-                piece_t piece_bishop;
-                get_piece(pos_bishop, &piece_bishop);
-                if (piece_bishop.type != EMPTY && piece_bishop.isWhite == orig_piece.isWhite) // own piece overlapping the diagonal
-                    return false;
-                if (piece_bishop.type != EMPTY && piece_bishop.isWhite != orig_piece.isWhite && !pos_equal(pos_bishop, dest))
-                    return false;
-            }
-            return true;
-        }
-
-        if (asRook)
-        {
-            int dist_total = (dist_x > 0) ? dist_x : dist_y;
-            for (int i = 1; i < dist_total; i++)
-            {
-                pos_t pos_rook = {orig.letter, orig.num};
                 if (dist_x > 0)
-                    pos_rook.letter = orig.letter + i * sign_x;
+                    pos_queen.letter = orig.letter + i * sign_x;
                 else
-                    pos_rook.num = orig.num + i * sign_y;
-                piece_t piece_rook;
-                get_piece(pos_rook, &piece_rook);
-
-                if (piece_rook.type != EMPTY && piece_rook.isWhite == orig_piece.isWhite) // own piece overlapping the diagonal
-                    return false;
-                if (piece_rook.type != EMPTY && piece_rook.isWhite != orig_piece.isWhite && !pos_equal(pos_rook, dest))
-                    return false;
+                    pos_queen.num = orig.num + i * sign_y;
             }
-            return true;
+
+            piece_t piece_queen;
+            get_piece(pos_queen, &piece_queen);
+
+            if (piece_queen.type != EMPTY && !pos_equal(pos_queen, dest))
+                return false;
         }
-        return false;
+
+        return true;
 
     case KING:
         if (dist_x >= 2 || dist_y >= 2) // max one adjacent squares
@@ -360,21 +330,17 @@ bool legal(pos_t orig, pos_t dest)
 
         return true;
 
-        default:
-            return false;
+    default:
+        return false;
     }
 }
 
 int main(int argc, char *argv[])
 {
 
-    int moved_pawns;
-
     system("color f0 & chcp 65001 > nul");
     init_board();
 
-    int move_count = 1;
-    int charpos, numpos;
     char move_buf[10];
     while (chessboard.mate == 0)
     {
@@ -389,8 +355,6 @@ int main(int argc, char *argv[])
             printf("Invalid move! Try again (algebraic notation)\n");
             continue;
         }
-        // printf("CHR: orig: %c%c, dest: %c%c\n", orig.letter + 'a', orig.num + '1', dest.letter + 'a', dest.num + '1');
-        // printf("DEC: orig: %d%d, dest: %d%d\n", orig.letter, orig.num, dest.letter, dest.num);
 
         char piece = chessboard.board[orig.num][orig.letter];
 
@@ -400,10 +364,10 @@ int main(int argc, char *argv[])
             chessboard.board[dest.num][dest.letter] = piece;
             chessboard.board[orig.num][orig.letter] = ' ';
             piece_t piece;
-            get_piece((pos_t) {dest.letter, dest.num}, &piece);
-            if(piece.type == PAWN)
+            get_piece((pos_t){dest.letter, dest.num}, &piece);
+            if (piece.type == PAWN)
             {
-                if((piece.isWhite && dest.num == 7) || (!piece.isWhite && dest.num == 0))
+                if ((piece.isWhite && dest.num == 7) || (!piece.isWhite && dest.num == 0))
                     chessboard.board[dest.num][dest.letter] = piece.isWhite ? 'Q' : 'q'; // promotion
             }
         }
