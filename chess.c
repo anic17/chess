@@ -53,29 +53,20 @@ chessboard_t chessboard;
 char *chess_pieces_white[] = {"♙", "♘", "♗", "♖", "♕", "♔"};
 char *chess_pieces_black[] = {"♟︎", "♞", "♝", "♜", "♛", "♚"};
 
-int display_piece(char c)
+void display_piece(char c)
 {
 
     char low_c = tolower(c);
-    int idx = -1;
-    if (low_c == 'p')
-        idx = 0;
-    if (low_c == 'n')
-        idx = 1;
-    if (low_c == 'b')
-        idx = 2;
-    if (low_c == 'r')
-        idx = 3;
-    if (low_c == 'q')
-        idx = 4;
-    if (low_c == 'k')
-        idx = 5;
-    if (idx == -1)
-        printf("  "); // two spaces, each cell is 1x2 since Unicode chars for chess pieces occupy more than one cell
-    else
-        printf("%s ", (tolower(c) == c) ? chess_pieces_black[idx] : chess_pieces_white[idx]);
+    char pieces[] = "pnbrqk";
+    char *pos = strchr(pieces, low_c);
 
-    return c;
+    if (!pos)
+    {
+        printf("  ");
+        return;
+    }
+    int idx = pos - pieces;
+    printf("%s ", (tolower(c) == c) ? chess_pieces_black[idx] : chess_pieces_white[idx]);
 }
 
 void init_board()
@@ -108,14 +99,12 @@ void init_board()
 void get_piece(pos_t pos, piece_t *piece)
 {
     char c = chessboard.board[pos.num][pos.letter];
-    if (c == ' ')
-    {
-        piece->type = EMPTY;
-        return;
-    }
     piece->isWhite = (tolower(c) != c);
     switch (tolower(c))
     {
+    case ' ':
+        piece->type = EMPTY;
+        return;
     case 'p':
         piece->type = PAWN;
         return;
@@ -212,23 +201,19 @@ bool pos_equal(pos_t p1, pos_t p2)
 
 bool legal(pos_t orig, pos_t dest)
 {
-    char piece = chessboard.board[orig.num][orig.letter];
-    if (piece == ' ')
-        return false;
-
-    if (chessboard.turn == PLAYER_WHITE && tolower(piece) == piece)
-        return false;
-    if (chessboard.turn == PLAYER_BLACK && toupper(piece) == piece)
-        return false;
-
     piece_t orig_piece, dest_piece;
     get_piece(orig, &orig_piece);
     get_piece(dest, &dest_piece);
+    if (orig_piece.type == EMPTY || pos_equal(orig, dest)) // trying to move an unoccupied square or a piece to itself
+        return false;
+
+    if (chessboard.turn == PLAYER_WHITE && !orig_piece.isWhite)
+        return false;
+    if (chessboard.turn == PLAYER_BLACK && orig_piece.isWhite)
+        return false;
+
     if (dest_piece.type != EMPTY && orig_piece.isWhite == dest_piece.isWhite)
         return false; // cannot overlap oneself pieces
-
-    if (pos_equal(orig, dest)) // must move a piece per turn
-        return false;
 
     int delta_x = dest.letter - orig.letter;
     int delta_y = dest.num - orig.num;
@@ -306,7 +291,7 @@ bool legal(pos_t orig, pos_t dest)
 
         for (int i = 1; i <= dist_total; i++)
         {
-            pos_t pos_queen =  {orig.letter + i * sign_x, orig.num + i * sign_y};
+            pos_t pos_queen = {orig.letter + i * sign_x, orig.num + i * sign_y};
             if (asRook)
             {
                 if (dist_x > 0)
